@@ -1,6 +1,6 @@
 """Saves a pretrained scConcept through ``concept.binder`` and checks the reloaded model embeds cells identically.
 
-    python scripts/binder_roundtrip.py CACHE_DIR MODEL_NAME STORE OUT
+``python scripts/binder_roundtrip.py CACHE_DIR MODEL_NAME STORE OUT``
 """
 
 from __future__ import annotations
@@ -17,11 +17,12 @@ from concept import binder, scConcept
 
 
 def main(cache_dir: str, model_name: str, store: str, out: str) -> None:
+    """Embed 512 cells, save and reload the model, embed them again and compare."""
     concept = scConcept(cache_dir=cache_dir)
     concept.load_config_and_model(model_name=model_name)
     g = zarr.open_group(store, mode="r")
     adata = ad.AnnData(X=ad.io.sparse_dataset(g["X"])[:512], var=ad.io.read_elem(g["var"]))
-    kw = dict(species="hsapiens", num_workers=0, batch_size=64)
+    kw = {"species": "hsapiens", "num_workers": 0, "batch_size": 64}
     before = concept.extract_embeddings(adata, **kw)["cls_cell_emb"]
     binder.save(concept, out, overwrite=True)
     model, tokenizer = binder.load(out)

@@ -49,9 +49,9 @@ class AnnbatchBatches(torch.utils.data.IterableDataset):
     ) -> None:
         self.paths, self.collate, self.species = list(paths), collate, species
         self.normalization, self.seed = normalization, seed
-        self.loader_kwargs = dict(batch_size=batch_size, chunk_size=chunk_size, preload_nchunks=preload_nchunks)
+        self.loader_kwargs = {"batch_size": batch_size, "chunk_size": chunk_size, "preload_nchunks": preload_nchunks}
         self.datasets, self.tokens, self.columns, self.n_obs = [], [], [], []
-        for i, path in enumerate(self.paths):
+        for path in self.paths:
             group = zarr.open_group(path, mode="r")
             var = ad.io.read_elem(group["var"])
             genes = (var[gene_id_column] if gene_id_column in var.columns else var.index).astype(str).to_numpy()
@@ -70,8 +70,13 @@ class AnnbatchBatches(torch.utils.data.IterableDataset):
         info = torch.utils.data.get_worker_info()
         worker = 0 if info is None else info.id
         loaders = [
-            Loader(**self.loader_kwargs, shuffle=True, drop_last=True, preload_to_gpu=False,
-                   rng=np.random.default_rng([self.seed, worker, i])).add_dataset(x)
+            Loader(
+                **self.loader_kwargs,
+                shuffle=True,
+                drop_last=True,
+                preload_to_gpu=False,
+                rng=np.random.default_rng([self.seed, worker, i]),
+            ).add_dataset(x)
             for i, x in enumerate(self.datasets)
         ]
         rng = np.random.default_rng([self.seed, worker, len(self.paths)])
@@ -85,7 +90,9 @@ class AnnbatchBatches(torch.utils.data.IterableDataset):
                 streams[d] = iter(loaders[d])
                 batch = next(streams[d])
             values = normalize(batch["X"][:, self.columns[d]].toarray().astype(np.float32), self.normalization)
-            yield self.collate([
-                {"tokens": self.tokens[d], "values": row, "species": self.species, "dataset_path": self.paths[d]}
-                for row in values
-            ])
+            yield self.collate(
+                [
+                    {"tokens": self.tokens[d], "values": row, "species": self.species, "dataset_path": self.paths[d]}
+                    for row in values
+                ]
+            )

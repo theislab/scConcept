@@ -1,11 +1,14 @@
-"""scConcept in modelbinder's Hub layout: ``config.json`` holds the model config and the gene vocabulary,
-``module/model.safetensors`` the weights. Nothing is pickled, and the folder uploads to the Hub as it is.
+"""scConcept in modelbinder's Hub layout.
+
+``config.json`` holds the model config and the gene vocabulary, ``module/model.safetensors`` the weights.
+Nothing is pickled, and the folder uploads to the Hub as it is.
 
 .. code-block:: python
 
-    concept = scConcept(); concept.load_config_and_model(model_name="corpus40M-model30M")
-    save(concept, "folder")                 # then HfApi().upload_folder(repo_id=..., folder_path="folder")
-    model, tokenizer = load("folder")       # or a Hub repo id
+    concept = scConcept()
+    concept.load_config_and_model(model_name="corpus40M-model30M")
+    save(concept, "folder")  # then HfApi().upload_folder(repo_id=..., folder_path="folder")
+    model, tokenizer = load("folder")  # or a Hub repo id
 """
 
 from __future__ import annotations
@@ -34,13 +37,21 @@ class ContrastiveModelConfig(Component):
     """Whether the model was built with pretrained gene embeddings; their tensors are in the weights."""
 
     def build(self) -> tuple[ContrastiveModel, MultiSpeciesTokenizer]:
+        """The model, with fresh weights, and the tokenizer for its genes."""
         tokenizer = MultiSpeciesTokenizer(self.gene_mappings)
         config = OmegaConf.create(self.model)
         vocabularies = (
-            create_placeholder_vocabulary(tokenizer, config.dim_pretrained_vocab) if self.pretrained_vocabulary else None
+            create_placeholder_vocabulary(tokenizer, config.dim_pretrained_vocab)
+            if self.pretrained_vocabulary
+            else None
         )
-        model = ContrastiveModel(config=config, pad_token_id=tokenizer.PAD_TOKEN, cls_token_id=tokenizer.CLS_TOKEN,
-                                 vocab_sizes=tokenizer.vocab_sizes, pretrained_vocabularies=vocabularies)
+        model = ContrastiveModel(
+            config=config,
+            pad_token_id=tokenizer.PAD_TOKEN,
+            cls_token_id=tokenizer.CLS_TOKEN,
+            vocab_sizes=tokenizer.vocab_sizes,
+            pretrained_vocabularies=vocabularies,
+        )
         return model, tokenizer
 
 
@@ -49,8 +60,10 @@ def save(concept, path: str | Path, *, overwrite: bool = False) -> None:
     tokenizer = concept.tokenizer
     spec = ContrastiveModelConfig(
         model=OmegaConf.to_container(concept.cfg.model, resolve=True),
-        gene_mappings={sp: {str(k): int(v) for k, v in tokenizer.get_tokenizer(sp).gene_mapping.items()}
-                       for sp in tokenizer.species},
+        gene_mappings={
+            sp: {str(k): int(v) for k, v in tokenizer.get_tokenizer(sp).gene_mapping.items()}
+            for sp in tokenizer.species
+        },
         pretrained_vocabulary=bool(getattr(concept.model.gene_token_encoder, "pretrained_vocabulary_available", False)),
     )
     save_pretrained(path, spec, {"module": concept.model.state_dict()}, overwrite=overwrite)
